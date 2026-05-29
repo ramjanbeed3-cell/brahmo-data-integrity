@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>BRAHMO — Data Integrity Console</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --surface2: #181c24;
+    --border: #1e2430;
+    --border2: #252d3d;
+    --text: #e2e8f0;
+    --text2: #8892a4;
+    --text3: #525e72;
+    --green: #22c55e;
+    --green-dim: #166534;
+    --red: #ef4444;
+    --red-dim: #7f1d1d;
+    --yellow: #f59e0b;
+    --yellow-dim: #78350f;
+    --blue: #3b82f6;
+    --blue-dim: #1e3a5f;
+    --purple: #a855f7;
+    --orange: #f97316;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 0; display: flex; flex-direction: column; }
+  .main { overflow-y: auto; }
+
+  /* Sidebar */
+  .brand { padding: 20px 16px 16px; border-bottom: 1px solid var(--border); }
+  .brand-logo { font-family: var(--mono); font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: 2px; }
+  .brand-sub { font-size: 10px; color: var(--text3); letter-spacing: 1px; text-transform: uppercase; margin-top: 2px; }
+
+  .nav { padding: 8px 0; flex: 1; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 16px; cursor: pointer; font-size: 12.5px; color: var(--text2); transition: all 0.15s; border-left: 2px solid transparent; }
+  .nav-item:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  .nav-item.active { color: var(--blue); border-left-color: var(--blue); background: rgba(59,130,246,0.06); }
+  .nav-icon { font-size: 14px; width: 18px; text-align: center; }
+  .nav-section { padding: 16px 16px 6px; font-size: 10px; color: var(--text3); letter-spacing: 1.5px; text-transform: uppercase; }
+
+  .user-select { margin: 0; padding: 12px; border-top: 1px solid var(--border); }
+  .user-select label { font-size: 10px; color: var(--text3); letter-spacing: 1px; text-transform: uppercase; display: block; margin-bottom: 6px; }
+  .user-select select { width: 100%; background: var(--surface2); border: 1px solid var(--border2); color: var(--text); padding: 7px 10px; font-size: 12px; font-family: var(--sans); border-radius: 4px; cursor: pointer; }
+
+  /* Header */
+  .page-header { padding: 20px 28px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .page-title { font-size: 16px; font-weight: 600; }
+  .page-sub { font-size: 12px; color: var(--text3); margin-top: 2px; font-family: var(--mono); }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 3px; font-size: 11px; font-family: var(--mono); font-weight: 500; }
+  .badge-active { background: rgba(34,197,94,0.12); color: var(--green); border: 1px solid var(--green-dim); }
+  .badge-superseded { background: rgba(239,68,68,0.1); color: var(--red); border: 1px solid var(--red-dim); }
+  .badge-legal_hold { background: rgba(245,158,11,0.12); color: var(--yellow); border: 1px solid var(--yellow-dim); }
+  .badge-review_required { background: rgba(168,85,247,0.12); color: var(--purple); border: 1px solid #5b21b6; }
+  .badge-expired { background: rgba(82,94,114,0.2); color: var(--text3); border: 1px solid var(--border2); }
+
+  /* Content */
+  .content { padding: 24px 28px; }
+
+  /* Node cards */
+  .nodes-grid { display: flex; flex-direction: column; gap: 8px; }
+  .node-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; transition: border-color 0.15s; }
+  .node-card:hover { border-color: var(--border2); }
+  .node-card.superseded { opacity: 0.55; }
+  .node-card.legal_hold { border-color: rgba(245,158,11,0.3); background: rgba(245,158,11,0.03); }
+  .node-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .node-id { font-family: var(--mono); font-size: 11px; color: var(--text3); }
+  .node-title { font-size: 13.5px; font-weight: 500; margin-top: 1px; }
+  .node-content { font-size: 12px; color: var(--text2); line-height: 1.6; margin: 8px 0; background: var(--surface2); padding: 10px 12px; border-radius: 4px; font-family: var(--mono); border-left: 2px solid var(--border2); }
+  .node-meta { display: flex; gap: 16px; font-size: 11px; color: var(--text3); margin-top: 8px; flex-wrap: wrap; }
+  .node-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+
+  /* Buttons */
+  .btn { padding: 6px 14px; border: 1px solid; border-radius: 4px; font-size: 12px; cursor: pointer; font-family: var(--sans); font-weight: 500; transition: all 0.15s; }
+  .btn-primary { background: rgba(59,130,246,0.12); border-color: var(--blue-dim); color: var(--blue); }
+  .btn-primary:hover { background: rgba(59,130,246,0.2); }
+  .btn-danger { background: rgba(245,158,11,0.1); border-color: var(--yellow-dim); color: var(--yellow); }
+  .btn-danger:hover { background: rgba(245,158,11,0.18); }
+  .btn-success { background: rgba(34,197,94,0.1); border-color: var(--green-dim); color: var(--green); }
+  .btn-success:hover { background: rgba(34,197,94,0.18); }
+  .btn-ghost { background: transparent; border-color: var(--border2); color: var(--text2); }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text3); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Revoke panel */
+  .revoke-panel { display: flex; flex-direction: column; gap: 12px; }
+  .revoke-test { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; }
+  .revoke-test-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .revoke-test-name { font-size: 13px; font-weight: 500; }
+  .revoke-sql { font-family: var(--mono); font-size: 11px; color: var(--text3); background: var(--surface2); padding: 8px 10px; border-radius: 4px; margin: 6px 0; }
+  .revoke-result { font-size: 12px; padding: 8px 12px; border-radius: 4px; font-family: var(--mono); }
+  .revoke-result.pass { background: rgba(34,197,94,0.08); color: var(--green); border: 1px solid var(--green-dim); }
+  .revoke-result.fail { background: rgba(239,68,68,0.08); color: var(--red); border: 1px solid var(--red-dim); }
+  .revoke-result.pending { background: var(--surface2); color: var(--text3); border: 1px solid var(--border); }
+  .revoke-protection { font-size: 11px; color: var(--text3); margin-top: 6px; }
+
+  /* Audit timeline */
+  .audit-entry { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; position: relative; }
+  .audit-entry + .audit-entry { margin-top: 8px; }
+  .audit-action { font-family: var(--mono); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 3px; display: inline-block; margin-bottom: 6px; }
+  .action-CREATE { background: rgba(34,197,94,0.12); color: var(--green); }
+  .action-SUPERSEDE { background: rgba(59,130,246,0.12); color: var(--blue); }
+  .action-STATUS_CHANGE { background: rgba(168,85,247,0.12); color: var(--purple); }
+  .action-LEGAL_HOLD { background: rgba(245,158,11,0.12); color: var(--yellow); }
+  .action-LEGAL_RELEASE { background: rgba(34,197,94,0.12); color: var(--green); }
+  .action-ACCESS_LOGGED { background: rgba(249,115,22,0.12); color: var(--orange); }
+  .action-CASCADE_SKIP { background: rgba(82,94,114,0.2); color: var(--text3); }
+  .audit-meta { font-size: 11px; color: var(--text3); margin-bottom: 6px; font-family: var(--mono); }
+  .audit-content { font-size: 11.5px; color: var(--text2); background: var(--surface2); padding: 8px 10px; border-radius: 4px; font-family: var(--mono); border-left: 2px solid var(--border2); word-break: break-word; }
+  .audit-content + .audit-content { margin-top: 4px; border-left-color: var(--blue-dim); }
+  .audit-label { font-size: 10px; color: var(--text3); letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 2px; }
+
+  /* State machine diagram */
+  .state-machine { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 20px; }
+  .state-nodes { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+  .state-node { padding: 8px 16px; border-radius: 6px; font-size: 12px; font-family: var(--mono); font-weight: 500; border: 1px solid; }
+  .transitions-list { display: flex; flex-direction: column; gap: 8px; }
+  .transition { display: flex; align-items: center; gap: 10px; font-size: 12px; font-family: var(--mono); }
+  .transition-arrow { color: var(--text3); }
+  .transition-note { font-size: 11px; color: var(--text3); }
+  .transition.blocked { text-decoration: line-through; opacity: 0.4; }
+
+  /* Modal */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 20px; }
+  .modal { background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; width: 100%; max-width: 520px; }
+  .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .modal-title { font-size: 14px; font-weight: 600; }
+  .modal-close { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 18px; padding: 0 4px; }
+  .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.8px; }
+  .form-input, .form-textarea { background: var(--surface2); border: 1px solid var(--border2); color: var(--text); padding: 9px 12px; font-size: 13px; font-family: var(--sans); border-radius: 4px; width: 100%; }
+  .form-textarea { min-height: 100px; resize: vertical; }
+  .form-input:focus, .form-textarea:focus { outline: none; border-color: var(--blue); }
+
+  /* PIT query */
+  .pit-result { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; padding: 16px; font-family: var(--mono); font-size: 12px; }
+  .pit-result .label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  .pit-result .value { color: var(--text); line-height: 1.6; word-break: break-word; margin-bottom: 12px; }
+
+  /* Compliance */
+  .compliance-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+
+  /* Filters */
+  .filters { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter-select { background: var(--surface); border: 1px solid var(--border2); color: var(--text); padding: 6px 10px; font-size: 12px; font-family: var(--sans); border-radius: 4px; cursor: pointer; }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 40px; color: var(--text3); font-size: 13px; }
+
+  /* Toast */
+  .toast-wrap { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 200; }
+  .toast { padding: 10px 16px; border-radius: 6px; font-size: 12.5px; font-family: var(--mono); animation: slideIn 0.2s ease; max-width: 360px; }
+  .toast-success { background: rgba(34,197,94,0.15); border: 1px solid var(--green-dim); color: var(--green); }
+  .toast-error { background: rgba(239,68,68,0.15); border: 1px solid var(--red-dim); color: var(--red); }
+  .toast-info { background: rgba(59,130,246,0.15); border: 1px solid var(--blue-dim); color: var(--blue); }
+  @keyframes slideIn { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
+
+  /* Loading */
+  .loading { color: var(--text3); font-size: 12px; font-family: var(--mono); padding: 16px; text-align: center; }
+  .dot-anim::after { content: '...'; animation: dots 1.2s steps(4,end) infinite; }
+  @keyframes dots { 0%,20%{content:'.'} 40%{content:'..'} 60%,100%{content:'...'} }
+
+  .importance-bar { display: flex; align-items: center; gap: 6px; }
+  .importance-fill { height: 3px; background: var(--blue); border-radius: 2px; }
+  .importance-bg { flex: 1; height: 3px; background: var(--border); border-radius: 2px; max-width: 80px; overflow: hidden; }
+
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text3); margin-bottom: 14px; font-family: var(--mono); }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  .tag { display: inline-block; padding: 2px 7px; font-size: 10px; font-family: var(--mono); background: var(--surface2); border: 1px solid var(--border2); border-radius: 3px; color: var(--text3); }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">BRAHMO</div>
+      <div class="brand-sub">Data Integrity Console</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-section">Core</div>
+      <div class="nav-item active" onclick="setPage('nodes')" id="nav-nodes">
+        <span class="nav-icon">⬡</span> Knowledge Nodes
+      </div>
+      <div class="nav-item" onclick="setPage('audit')" id="nav-audit">
+        <span class="nav-icon">◎</span> Audit Trail
+      </div>
+      <div class="nav-section">Integrity</div>
+      <div class="nav-item" onclick="setPage('revoke')" id="nav-revoke">
+        <span class="nav-icon">⊘</span> REVOKE Verify
+      </div>
+      <div class="nav-item" onclick="setPage('statemachine')" id="nav-statemachine">
+        <span class="nav-icon">◈</span> State Machine
+      </div>
+      <div class="nav-section">Compliance</div>
+      <div class="nav-item" onclick="setPage('pit')" id="nav-pit">
+        <span class="nav-icon">◷</span> Point-in-Time
+      </div>
+      <div class="nav-item" onclick="setPage('export')" id="nav-export">
+        <span class="nav-icon">⊞</span> Compliance Export
+      </div>
+    </nav>
+    <div class="user-select">
+      <label>Active User</label>
+      <select id="user-select" onchange="setUser(this.value)">
+        <option value="">Loading users...</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+    <div id="page-nodes" class="page">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Knowledge Nodes</div>
+          <div class="page-sub">Append-only — UPDATE &amp; DELETE revoked at PostgreSQL level</div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="filters">
+          <select class="filter-select" id="filter-dept" onchange="loadNodes()">
+            <option value="">All Departments</option>
+            <option value="medicine">Medicine</option>
+            <option value="ortho">Ortho</option>
+          </select>
+          <select class="filter-select" id="filter-status" onchange="loadNodes()">
+            <option value="">All Statuses</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="SUPERSEDED">SUPERSEDED</option>
+            <option value="REVIEW_REQUIRED">REVIEW_REQUIRED</option>
+            <option value="LEGAL_HOLD">LEGAL_HOLD</option>
+          </select>
+        </div>
+        <div id="nodes-list" class="nodes-grid">
+          <div class="loading"><span class="dot-anim">Loading nodes</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="page-audit" class="page" style="display:none">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Audit Trail</div>
+          <div class="page-sub">Append-only log — tamper-proof, every mutation recorded with full snapshots</div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="filters">
+          <input class="filter-select" id="filter-audit-node" placeholder="Node ID filter..." style="width:180px" onchange="loadAudit()">
+          <select class="filter-select" id="filter-audit-action" onchange="loadAudit()">
+            <option value="">All Actions</option>
+            <option value="CREATE">CREATE</option>
+            <option value="SUPERSEDE">SUPERSEDE</option>
+            <option value="STATUS_CHANGE">STATUS_CHANGE</option>
+            <option value="LEGAL_HOLD">LEGAL_HOLD</option>
+            <option value="LEGAL_RELEASE">LEGAL_RELEASE</option>
+            <option value="ACCESS_LOGGED">ACCESS_LOGGED</option>
+            <option value="CASCADE_SKIP">CASCADE_SKIP</option>
+          </select>
+          <button class="btn btn-ghost" onclick="loadAudit()">Refresh</button>
+        </div>
+        <div id="audit-list"></div>
+      </div>
+    </div>
+
+    <div id="page-revoke" class="page" style="display:none">
+      <div class="page-header">
+        <div>
+          <div class="page-title">REVOKE Verification</div>
+          <div class="page-sub">Live database-level protection tests — executed against PostgreSQL, not application code</div>
+        </div>
+        <button class="btn btn-primary" onclick="runRevokeTests()" id="run-revoke-btn">Run All Tests</button>
+      </div>
+      <div class="content">
+        <div id="revoke-results" class="revoke-panel">
+          <div style="font-size:12px; color:var(--text3); padding:16px; font-family:var(--mono);">
+            Click "Run All Tests" to execute live SQL against the database and verify REVOKE enforcement.
+            <br><br>⚠️ These tests run as the application role (anon key), not as service_role.
+            The database should reject UPDATE and DELETE, but permit column-level status updates.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="page-statemachine" class="page" style="display:none">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Status Transition State Machine</div>
+          <div class="page-sub">Valid transitions enforced in application code + API</div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="state-machine">
+          <div class="section-title">States</div>
+          <div class="state-nodes">
+            <div class="state-node badge-active">ACTIVE</div>
+            <div class="state-node badge-superseded">SUPERSEDED</div>
+            <div class="state-node badge-review_required">REVIEW_REQUIRED</div>
+            <div class="state-node badge-legal_hold">LEGAL_HOLD</div>
+            <div class="state-node badge-expired">EXPIRED</div>
+          </div>
+          <div class="section-title">Valid Transitions</div>
+          <div class="transitions-list">
+            <div class="transition">
+              <span style="color:var(--green)">ACTIVE</span>
+              <span class="transition-arrow">→</span>
+              <span style="color:var(--red)">SUPERSEDED</span>
+              <span class="transition-note">via SUPERSEDE handler — irreversible</span>
+            </div>
+            <div class="transition">
+              <span style="color:var(--green)">ACTIVE</span>
+              <span class="transition-arrow">→</span>
+              <span style="color:var(--purple)">REVIEW_REQUIRED</span>
+              <span class="transition-note">via cascade invalidation</span>
+            </div>
+            <div class="transition">
+              <span style="color:var(--green)">ACTIVE</span>
+              <span class="transition-arrow">→</span>
+              <span style="color:var(--yellow)">LEGAL_HOLD</span>
+              <span class="transition-note">ADMIN only</span>
+            </div>
+            <div class="transition">
+              <span style="color:var(--green)">ACTIVE</span>
+              <span class="transition-arrow">→</span>
+              <span style="color:var(--text3)">EXPIRED</span>
+              <span class="transition-note">temporal check</span>
+            </div>
+            <div class="transition">
+              <span style="color:var(--purple)">REVIEW_REQUIRED</span>
+              <span class="transition-arrow">→</span>
+              <span style="color:var(--green)">ACTIVE</span>
+              <span class="transition-note">after review confirmed</span>
+            </div>
+            <div class="transition">
+              <span style="color:var(--yellow)">LEGAL_HOLD</span>
+              <span class="transition-arrow">→</span>
+              <span style="color:var(--green)">ACTIVE</span>
+              <span class="transition-note">ADMIN only, creates LEGAL_RELEASE entry</span>
+            </div>
+          </div>
+          <hr>
+          <div class="section-title" style="color:var(--red)">Blocked Transitions (FINAL states)</div>
+          <div class="transitions-list">
+            <div class="transition blocked">
+              <span>SUPERSEDED</span>
+              <span class="transition-arrow">→</span>
+              <span>anything</span>
+              <span class="transition-note">SUPERSEDED is FINAL — cannot be reactivated</span>
+            </div>
+            <div class="transition blocked">
+              <span>EXPIRED</span>
+              <span class="transition-arrow">→</span>
+              <span>anything</span>
+              <span class="transition-note">EXPIRED is FINAL</span>
+            </div>
+          </div>
+          <hr>
+          <div class="section-title">Why Column-Level GRANT</div>
+          <div style="font-size:12.5px; color:var(--text2); line-height:1.8; font-family:var(--mono);">
+            REVOKE UPDATE blocks all full-row updates.<br>
+            GRANT UPDATE(status, superseded_by) allows ONLY these two columns.<br>
+            This means even if the app code tries to UPDATE content — it fails.<br>
+            Status transitions work, but content is forever immutable.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="page-pit" class="page" style="display:none">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Point-in-Time Reconstruction</div>
+          <div class="page-sub">Query what any node's content was at a specific timestamp</div>
+        </div>
+      </div>
+      <div class="content">
+        <div style="display:flex; flex-direction:column; gap:14px; max-width:500px; margin-bottom:20px;">
+          <div class="form-group">
+            <div class="form-label">Node ID</div>
+            <input class="form-input" id="pit-node-id" placeholder="e.g. N-M08" value="N-M08">
+          </div>
+          <div class="form-group">
+            <div class="form-label">Target Timestamp</div>
+            <input class="form-input" id="pit-timestamp" type="datetime-local" value="2025-01-01T00:00">
+          </div>
+          <button class="btn btn-primary" onclick="runPitQuery()" style="align-self:flex-start">Query Historical Content</button>
+        </div>
+        <div id="pit-result"></div>
+      </div>
+    </div>
+
+    <div id="page-export" class="page" style="display:none">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Compliance Export</div>
+          <div class="page-sub">Anonymized CSV — actor IDs replaced with pseudonyms, PHI content excluded</div>
+        </div>
+      </div>
+      <div class="content">
+        <div style="display:flex; flex-direction:column; gap:14px; max-width:500px;">
+          <div class="compliance-row">
+            <div class="form-group" style="flex:1">
+              <div class="form-label">Start Date</div>
+              <input class="form-input" id="export-start" type="date" value="2024-01-01">
+            </div>
+            <div class="form-group" style="flex:1">
+              <div class="form-label">End Date</div>
+              <input class="form-input" id="export-end" type="date" value="2026-12-31">
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="downloadExport()" style="align-self:flex-start">Download CSV Export</button>
+          <div style="font-size:11.5px; color:var(--text3); line-height:1.7; font-family:var(--mono);">
+            ⚠ PHI content is not included in the export.<br>
+            Actor IDs are replaced with pseudonyms (e.g. U-MEERA → ACTOR-HOD-001).<br>
+            Includes: timestamp, action, node_id, actor_pseudonym, reason, summaries.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modals -->
+<div class="modal-overlay" id="supersede-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Supersede Node</div>
+      <button class="modal-close" onclick="closeModal('supersede-modal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:12px; color:var(--text3); font-family:var(--mono); background:var(--surface2); padding:10px 12px; border-radius:4px; border-left:2px solid var(--blue-dim);">
+        Superseding: <strong id="supersede-node-display" style="color:var(--text)"></strong><br>
+        A new node will be INSERTed. The old node will be marked SUPERSEDED.<br>
+        Nothing will be modified or deleted.
+      </div>
+      <div class="form-group">
+        <div class="form-label">New Title</div>
+        <input class="form-input" id="supersede-title" placeholder="Updated title...">
+      </div>
+      <div class="form-group">
+        <div class="form-label">New Content</div>
+        <textarea class="form-textarea" id="supersede-content" placeholder="Updated content (this will be the complete new content)..."></textarea>
+      </div>
+      <div class="form-group">
+        <div class="form-label">Reason for change</div>
+        <input class="form-input" id="supersede-reason" placeholder="e.g. Corrected lactate window based on SCCM 2025 guidelines">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('supersede-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitSupersede()">Supersede Node</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="hold-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Place Legal Hold</div>
+      <button class="modal-close" onclick="closeModal('hold-modal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:12px; color:var(--yellow); font-family:var(--mono); background:rgba(245,158,11,0.06); padding:10px 12px; border-radius:4px; border:1px solid var(--yellow-dim);">
+        ⚖ Node: <strong id="hold-node-display"></strong><br>
+        Freezing this node will block all supersede attempts.<br>
+        Every access will be logged. Only ADMIN can release.
+      </div>
+      <div class="form-group">
+        <div class="form-label">Legal reason</div>
+        <input class="form-input" id="hold-reason" placeholder="e.g. Medico-legal case: Rajan vs Supra">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('hold-modal')">Cancel</button>
+      <button class="btn btn-danger" onclick="submitHold()">Place Legal Hold</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+const API = 'http://localhost:8000';
+let currentPage = 'nodes';
+let currentUser = '';
+let users = [];
+let activeNodeId = null;
+let activeAction = null;
+
+// ── Init ──────────────────────────────────────────────────
+async function init() {
+  await loadUsers();
+  await loadNodes();
+}
+
+// ── Navigation ────────────────────────────────────────────
+function setPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + page).style.display = 'block';
+  document.getElementById('nav-' + page).classList.add('active');
+  currentPage = page;
+  if (page === 'audit') loadAudit();
+}
+
+// ── Users ─────────────────────────────────────────────────
+async function loadUsers() {
+  try {
+    const res = await fetch(`${API}/users`);
+    const data = await res.json();
+    users = data.users || [];
+    const sel = document.getElementById('user-select');
+    sel.innerHTML = users.map(u =>
+      `<option value="${u.id}">${u.name} (${u.role})</option>`
+    ).join('');
+    currentUser = users[0]?.id || '';
+  } catch(e) {
+    showToast('Cannot connect to backend. Is it running?', 'error');
+  }
+}
+
+function setUser(id) { currentUser = id; }
+
+// ── Nodes ─────────────────────────────────────────────────
+async function loadNodes() {
+  const dept = document.getElementById('filter-dept')?.value || '';
+  const status = document.getElementById('filter-status')?.value || '';
+  let url = `${API}/nodes?`;
+  if (dept) url += `department=${dept}&`;
+  if (status) url += `status=${status}&`;
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    renderNodes(data.nodes || []);
+  } catch(e) {
+    document.getElementById('nodes-list').innerHTML = '<div class="empty">Backend offline — check setup</div>';
+  }
+}
+
+function renderNodes(nodes) {
+  const el = document.getElementById('nodes-list');
+  if (!nodes.length) { el.innerHTML = '<div class="empty">No nodes found</div>'; return; }
+
+  el.innerHTML = nodes.map(n => {
+    const st = n.status.toLowerCase();
+    const user = users.find(u => u.id === currentUser);
+    const isAdmin = user?.role === 'ADMIN';
+    const canSupersede = n.status === 'ACTIVE' && user?.role !== 'VIEWER';
+    const canHold = isAdmin && n.status !== 'SUPERSEDED';
+    const canRelease = isAdmin && n.status === 'LEGAL_HOLD';
+
+    const imp = Math.round((n.importance || 0) * 100);
+
+    return `<div class="node-card ${st}">
+      <div class="node-header">
+        <div>
+          <div class="node-id">${n.id} · <span class="tag">${n.type}</span>${n.department ? ` · <span class="tag">${n.department}</span>` : ''}</div>
+          <div class="node-title">${n.title}</div>
+        </div>
+        <span class="badge badge-${st}">${statusIcon(n.status)} ${n.status}</span>
+      </div>
+      <div class="node-content">${n.content}</div>
+      <div class="node-meta">
+        <span>By: ${n.created_by}</span>
+        <span>${new Date(n.created_at).toLocaleDateString('en-IN')}</span>
+        <span class="importance-bar">
+          Importance:
+          <span class="importance-bg"><span class="importance-fill" style="width:${imp}%"></span></span>
+          ${imp}%
+        </span>
+        ${n.superseded_by ? `<span style="color:var(--text3)">→ ${n.superseded_by}</span>` : ''}
+      </div>
+      <div class="node-actions">
+        ${canSupersede ? `<button class="btn btn-primary" onclick="openSupersede('${n.id}','${escQ(n.title)}')">Supersede</button>` : ''}
+        ${canHold ? `<button class="btn btn-danger" onclick="openHold('${n.id}')">Legal Hold</button>` : ''}
+        ${canRelease ? `<button class="btn btn-success" onclick="releaseHold('${n.id}')">Release Hold</button>` : ''}
+        <button class="btn btn-ghost" onclick="viewAudit('${n.id}')">Audit Log</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function statusIcon(s) {
+  return {ACTIVE:'✓',SUPERSEDED:'✗',REVIEW_REQUIRED:'⚠',LEGAL_HOLD:'⚖',EXPIRED:'○'}[s]||'·';
+}
+
+function escQ(s) { return (s||'').replace(/'/g, "\\'"); }
+
+// ── Supersede ─────────────────────────────────────────────
+function openSupersede(nodeId, title) {
+  activeNodeId = nodeId;
+  document.getElementById('supersede-node-display').textContent = nodeId + ' — ' + title;
+  document.getElementById('supersede-title').value = '';
+  document.getElementById('supersede-content').value = '';
+  document.getElementById('supersede-reason').value = '';
+  document.getElementById('supersede-modal').style.display = 'flex';
+}
+
+async function submitSupersede() {
+  if (!activeNodeId) return;
+  const title = document.getElementById('supersede-title').value.trim();
+  const content = document.getElementById('supersede-content').value.trim();
+  const reason = document.getElementById('supersede-reason').value.trim();
+  if (!title || !content || !reason) { showToast('All fields required', 'error'); return; }
+
+  try {
+    const res = await fetch(`${API}/nodes/${activeNodeId}/supersede`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ new_content:content, new_title:title, actor_id:currentUser, reason })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed');
+    showToast(`Node superseded. New: ${data.new_node_id}. Old content preserved.`, 'success');
+    closeModal('supersede-modal');
+    loadNodes();
+  } catch(e) {
+    showToast(e.message, 'error');
+  }
+}
+
+// ── Legal Hold ────────────────────────────────────────────
+function openHold(nodeId) {
+  activeNodeId = nodeId;
+  document.getElementById('hold-node-display').textContent = nodeId;
+  document.getElementById('hold-reason').value = '';
+  document.getElementById('hold-modal').style.display = 'flex';
+}
+
+async function submitHold() {
+  const reason = document.getElementById('hold-reason').value.trim();
+  if (!reason) { showToast('Reason required', 'error'); return; }
+  try {
+    const res = await fetch(`${API}/nodes/${activeNodeId}/legal-hold`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ actor_id:currentUser, reason })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed');
+    showToast(`Legal hold placed on ${activeNodeId}`, 'info');
+    closeModal('hold-modal');
+    loadNodes();
+  } catch(e) {
+    showToast(e.message, 'error');
+  }
+}
+
+async function releaseHold(nodeId) {
+  const reason = prompt('Release reason:');
+  if (!reason) return;
+  try {
+    const res = await fetch(`${API}/nodes/${nodeId}/release-hold`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ actor_id:currentUser, reason })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed');
+    showToast(`Hold released on ${nodeId}`, 'success');
+    loadNodes();
+  } catch(e) {
+    showToast(e.message, 'error');
+  }
+}
+
+// ── Audit ─────────────────────────────────────────────────
+async function loadAudit() {
+  const nodeId = document.getElementById('filter-audit-node')?.value.trim();
+  const action = document.getElementById('filter-audit-action')?.value;
+  let url = `${API}/audit?limit=50`;
+  if (nodeId) url += `&node_id=${nodeId}`;
+  if (action) url += `&action=${action}`;
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    renderAudit(data.entries || []);
+  } catch(e) {
+    document.getElementById('audit-list').innerHTML = '<div class="empty">Backend offline</div>';
+  }
+}
+
+function renderAudit(entries) {
+  const el = document.getElementById('audit-list');
+  if (!entries.length) { el.innerHTML = '<div class="empty">No audit entries</div>'; return; }
+  el.innerHTML = entries.map(e => `
+    <div class="audit-entry">
+      <span class="audit-action action-${e.action}">${e.action}</span>
+      <div class="audit-meta">${e.timestamp} · ${e.node_id || '—'} · ${e.actor_id} (${e.actor_role||'?'})</div>
+      ${e.reason ? `<div style="font-size:11.5px;color:var(--text3);margin-bottom:6px;font-family:var(--mono)">Reason: ${e.reason}</div>` : ''}
+      ${e.old_value ? `<div class="audit-label">Old Value</div><div class="audit-content">${e.old_value.slice(0,200)}${e.old_value.length>200?'…':''}</div>` : ''}
+      ${e.new_value ? `<div class="audit-label" style="margin-top:6px">New Value</div><div class="audit-content">${e.new_value.slice(0,200)}${e.new_value.length>200?'…':''}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+function viewAudit(nodeId) {
+  setPage('audit');
+  document.getElementById('filter-audit-node').value = nodeId;
+  loadAudit();
+}
+
+// ── REVOKE Tests ──────────────────────────────────────────
+async function runRevokeTests() {
+  const btn = document.getElementById('run-revoke-btn');
+  btn.textContent = 'Running...';
+  btn.disabled = true;
+  document.getElementById('revoke-results').innerHTML = '<div class="loading"><span class="dot-anim">Executing live SQL tests</span></div>';
+  try {
+    const res = await fetch(`${API}/revoke/verify`);
+    const data = await res.json();
+    renderRevokeResults(data);
+  } catch(e) {
+    document.getElementById('revoke-results').innerHTML = '<div class="empty">Backend offline — start FastAPI server</div>';
+  }
+  btn.textContent = 'Run All Tests';
+  btn.disabled = false;
+}
+
+function renderRevokeResults(data) {
+  const tests = data.tests || [];
+  const allPassed = data.all_passed;
+
+  const summary = `<div style="padding:12px 16px; border-radius:6px; margin-bottom:16px; font-family:var(--mono); font-size:12.5px;
+    background:${allPassed?'rgba(34,197,94,0.08)':'rgba(239,68,68,0.08)'};
+    border:1px solid ${allPassed?'var(--green-dim)':'var(--red-dim)'};
+    color:${allPassed?'var(--green)':'var(--red)'}">
+    ${allPassed ? '✓ All tests passed — database-level protection verified' : '✗ Some tests failed — review REVOKE configuration'}
+  </div>`;
+
+  const html = tests.map(t => `
+    <div class="revoke-test">
+      <div class="revoke-test-header">
+        <div class="revoke-test-name">${t.test}</div>
+        <span class="badge ${t.passed===true?'badge-active':t.passed===false?'badge-superseded':'badge-expired'}">
+          ${t.passed===true?'✓ PROTECTED':t.passed===false?'✗ UNPROTECTED':'? SKIPPED'}
+        </span>
+      </div>
+      <div class="revoke-sql">${t.sql}</div>
+      <div class="revoke-result ${t.passed===true?'pass':t.passed===false?'fail':'pending'}">${t.actual}</div>
+      <div class="revoke-protection">Protection: ${t.protection}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('revoke-results').innerHTML = summary + html;
+}
+
+// ── Point-in-Time ─────────────────────────────────────────
+async function runPitQuery() {
+  const nodeId = document.getElementById('pit-node-id').value.trim();
+  const ts = document.getElementById('pit-timestamp').value;
+  if (!nodeId || !ts) { showToast('Node ID and timestamp required', 'error'); return; }
+  const isoTs = new Date(ts).toISOString();
+  try {
+    const res = await fetch(`${API}/audit/point-in-time?node_id=${nodeId}&timestamp=${encodeURIComponent(isoTs)}`);
+    const data = await res.json();
+    renderPitResult(data);
+  } catch(e) {
+    showToast('Query failed', 'error');
+  }
+}
+
+function renderPitResult(data) {
+  const el = document.getElementById('pit-result');
+  if (!data.found) {
+    el.innerHTML = `<div class="pit-result" style="border-color:var(--red-dim)"><div class="label">Result</div><div class="value" style="color:var(--red)">${data.message}</div></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="pit-result">
+    <div class="label">Node ID</div><div class="value">${data.node_id}</div>
+    <div class="label">Query Timestamp</div><div class="value">${data.query_timestamp}</div>
+    <div class="label">Content at that time</div>
+    <div class="value" style="background:var(--surface); padding:12px; border-radius:4px; border:1px solid var(--border2)">${data.content_at_time}</div>
+    <div class="label">Recorded at</div><div class="value">${data.recorded_at}</div>
+    <div class="label">Action</div><div class="value">${data.action}</div>
+    <div class="label">Actor</div><div class="value">${data.actor_id}</div>
+    ${data.reason ? `<div class="label">Reason</div><div class="value">${data.reason}</div>` : ''}
+  </div>`;
+}
+
+// ── Compliance Export ─────────────────────────────────────
+function downloadExport() {
+  const start = document.getElementById('export-start').value;
+  const end = document.getElementById('export-end').value;
+  if (!start || !end) { showToast('Select date range', 'error'); return; }
+  window.open(`${API}/compliance/export?start_date=${start}T00:00:00Z&end_date=${end}T23:59:59Z`, '_blank');
+}
+
+// ── Modals ────────────────────────────────────────────────
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+// ── Toasts ────────────────────────────────────────────────
+function showToast(msg, type='info') {
+  const wrap = document.getElementById('toasts');
+  const div = document.createElement('div');
+  div.className = `toast toast-${type}`;
+  div.textContent = msg;
+  wrap.appendChild(div);
+  setTimeout(() => div.remove(), 4000);
+}
+
+init();
+</script>
+</body>
+</html>
